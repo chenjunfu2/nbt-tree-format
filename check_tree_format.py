@@ -6,7 +6,7 @@
 缩进网格、竖线贯穿、分支行（`↳`）、成员平铺（`（n 选一，判别键 X，成员平铺本级）`，
 含同一层多个判别键时按条件里的键认领多态行、跨键合取按键分别认领）、键集开放
 （`（开放键集，键为 …）`）、「条件「名称」」引用（须在树块外定义）、复合标签子行、
-行尾反斜杠、节点形状等。
+节点形状等。
 脚本只做「形态」检查，不判断类型/说明是否符合来源，那部分仍需人工自检。
 
 用法：
@@ -232,11 +232,10 @@ def parse_block(path, start, block, report, allowed_types=None):
         if not raw.strip():
             report.add(path, ln, 'blank', 'blank line inside tree block')
             continue
-        if not raw.endswith('\\'):
-            report.add(path, ln, 'backslash', 'missing trailing backslash')
-        body = raw[:-1]
+        # 旧输出可能在行尾带「\」；新输出不带。有就剥掉，不要求、不报错。
+        body = raw[:-1] if raw.endswith('\\') else raw
         if body != body.rstrip():
-            report.add(path, ln, 'backslash', 'trailing whitespace before backslash')
+            report.add(path, ln, 'whitespace', 'trailing whitespace at end of row')
 
         if k == 0:
             root = split_node(body)
@@ -693,7 +692,7 @@ RULES_EPILOG = '''\
 report line format: FILE:LINE: [rule] message
 
 rule names:
-  backslash        missing trailing backslash or trailing whitespace before it
+  whitespace       trailing whitespace at end of a tree row
   blank            blank line inside a tree block
   grid             symbol column is not parent column + 4 (branch row: +3)
   dash             "├"/"└" not followed by "─"
