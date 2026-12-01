@@ -123,13 +123,13 @@ def _parse_placeholder(rest):
     return ph, rest, None
 
 
-def split_node(content, types=None):
+def split_node(content):
     """解析节点内容：type(s) [**name** | 〈placeholder〉] [condition]: description。
 
     返回 dict(types, name, placeholder, condition, desc, error)；
     无法识别时返回 None。条件段是名称之后、冒号之前的部分，可为 None。
     """
-    allowed = types or KNOWN_TYPES
+    allowed = KNOWN_TYPES
     idx = content.find(': ')
     if idx < 0:
         return None
@@ -210,12 +210,12 @@ def parse_branch_content(content, types=None):
     return {'types': tokens, 'key': m.group(2), 'value': m.group(3).strip()}, None
 
 
-def _entry(body, name=None, depth=-1, col=0, branch=False, sym=None, parent=None):
+def _entry(body, name=None):
     """构造一条行信息；辅助字段统一为空，解析后再填。"""
-    return {'depth': depth, 'col': col, 'branch': branch, 'sym': sym,
+    return {'depth': -1, 'col': 0, 'branch': False, 'sym': None,
             'content': body, 'body': body, 'has_more': False,
             'name': name, 'types': None, 'condition': None,
-            'exempt': False, 'parent': parent}
+            'exempt': False, 'parent': None}
 
 
 def parse_block(path, start, block, report, allowed_types=None):
@@ -472,8 +472,7 @@ def check_open_keyset(path, start, entries, report):
                        '\u5f00\u653e\u952e\u96c6\u884c\u5fc5\u987b\u662f\u590d\u5408\u6807\u7b7e\u884c\uff08`{}`\uff09')
 
 
-def check_block(path, start, block, entries, report, allowed_types=None):
-    allowed = allowed_types or TYPES
+def check_block(path, start, block, entries, report):
     # has_more：普通节点由符号决定；分支行看后面是否还有同层分支
     for i, e in enumerate(entries):
         if e['depth'] < 1:
@@ -808,7 +807,7 @@ def main(argv=None):
                 continue
             report.blocks += 1
             entries = parse_block(path, start, block, report, allowed_types)
-            check_block(path, start, block, entries, report, allowed_types)
+            check_block(path, start, block, entries, report)
             for k, raw_line in enumerate(block):
                 for ref in COND_REF_RE.finditer(raw_line):
                     refs.append((start + k, ref.group(1)))
@@ -822,19 +821,19 @@ def main(argv=None):
                 report.add(path, line_no, 'condition',
                            '条件「%s」的定义为空' % name)
         # 定义之间可以互相引用，但被引用的必须也有定义
-        for _name, (_ln, body) in cond_defs.items():
+        for name, (_ln, body) in cond_defs.items():
             for m in COND_REF_RE.finditer(body or ''):
                 if m.group(1) not in cond_defs:
                     report.add(path, _ln, 'condition',
-                               '条件「%s」里引用的「%s」没有定义' % (_name, m.group(1)))
+                               '条件「%s」里引用的「%s」没有定义' % (name, m.group(1)))
         # 已定义的条件必须能找到引用，否则树与定义两边不一致
         ref_names = set(name for _ln, name in refs)
         for _name, (_ln, body) in cond_defs.items():
             ref_names.update(m.group(1) for m in COND_REF_RE.finditer(body or ''))
-        for _name, (_ln, _body) in cond_defs.items():
-            if _name not in ref_names:
+        for name, (_ln, _body) in cond_defs.items():
+            if name not in ref_names:
                 report.add(path, _ln, 'condition',
-                           '命名条件「%s」已定义但没有被引用' % _name)
+                           '命名条件「%s」已定义但没有被引用' % name)
         cycle = detect_cond_cycles(cond_defs)
         if cycle:
             report.add(path, cond_defs[cycle[0]][0], 'condition',
